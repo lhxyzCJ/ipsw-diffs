@@ -33,7 +33,7 @@ jobs:
       DEVICE: ${{ inputs.device }}
       PREV_BUILD: 23D5114d
       NEXT_BUILD: 23D125
-      DIFF_DIR: iOS/${{ inputs.device }}/26_3_23D5114d__vs_26_3_23D125
+      OUTPUT_DIR: iOS/${{ inputs.device }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -131,12 +131,13 @@ jobs:
           set -euo pipefail
           prev_dir="$RUNNER_TEMP/prev"
           next_dir="$RUNNER_TEMP/next"
-          rm -rf "$DIFF_DIR"
-          mkdir -p "$(dirname "$DIFF_DIR")"
+          output_dir="$OUTPUT_DIR"
+          rm -rf "$output_dir"
+          mkdir -p "$output_dir"
 
           # 部分 section 失败时 ipsw 仍会写出 README，但退出码非 0；保留结果并告警。
           set +e
-          ipsw diff --output "$(dirname "$DIFF_DIR")" \
+          ipsw diff --output "$output_dir" \
             --markdown \
             --fw \
             --launchd \
@@ -152,15 +153,30 @@ jobs:
             "$next_dir"/*.ipsw
           rc=$?
           set -e
-          if [ ! -f "$DIFF_DIR/README.md" ]; then
+
+          # ipsw names the output folder itself (e.g. 26_3_23D5114d_vs_26_3_23D125),
+          # so resolve it instead of guessing the separator or suffix.
+          diff_dir="$(find "$output_dir" -mindepth 1 -maxdepth 1 -type d | head -n1)"
+          if [ -z "$diff_dir" ] || [ ! -f "$diff_dir/README.md" ]; then
             echo "ipsw diff failed (exit $rc) and produced no README" >&2
-            exit "$rc"
+            exit 1
           fi
           if [ "$rc" -ne 0 ]; then
             echo "::warning::ipsw diff exited $rc; partial report was still written"
           fi
+          echo "DIFF_DIR=$diff_dir" >> "$GITHUB_ENV"
+          echo "Diff written to $diff_dir"
 
+      - name: Upload diff artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-26.3-rc-vs-beta3-${{ inputs.device }}
+          path: iOS/${{ inputs.device }}
+          retention-days: 30
+
+      # 辅助摘要失败不应丢掉已经生成/上传的 diff。
       - name: Generate summary
+        continue-on-error: true
         run: |
           set -euo pipefail
           {
@@ -181,13 +197,6 @@ jobs:
             ' "$DIFF_DIR/README.md"
           } > "$DIFF_DIR/SUMMARY.md"
           cat "$DIFF_DIR/SUMMARY.md"
-
-      - name: Upload diff artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-26.3-rc-vs-beta3-${{ inputs.device }}
-          path: ${{ env.DIFF_DIR }}
-          retention-days: 30
 
       - name: Commit and push
         run: |
