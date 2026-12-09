@@ -1,0 +1,59 @@
+## com.apple.DiagnosticExtensions.Cellular
+
+> `/System/Library/PrivateFrameworks/DiagnosticExtensions.framework/PlugIns/com.apple.DiagnosticExtensions.Cellular.appex/com.apple.DiagnosticExtensions.Cellular`
+
+### Sections with Same Size but Changed Content
+
+- `__TEXT.__init_offsets`
+- `__TEXT.__objc_methlist`
+- `__DATA_CONST.__got`
+- `__DATA_CONST.__const`
+- `__DATA_CONST.__cfstring`
+- `__DATA_CONST.__objc_intobj`
+- `__DATA.__objc_const`
+- `__DATA.__objc_selrefs`
+- `__DATA.__objc_data`
+
+```diff
+
+ 1399.9.0.0.0
+-  __TEXT.__text: 0x2591c
+-  __TEXT.__auth_stubs: 0xbf0
++  __TEXT.__text: 0x25938
++  __TEXT.__auth_stubs: 0xbd0
+   __TEXT.__objc_stubs: 0x5c0
+   __TEXT.__init_offsets: 0x8
+   __TEXT.__objc_methlist: 0x1a8
+   __TEXT.__const: 0x4b8
+-  __TEXT.__gcc_except_tab: 0x35e4
+-  __TEXT.__cstring: 0x4b3
++  __TEXT.__gcc_except_tab: 0x35c4
++  __TEXT.__cstring: 0x4a0
+   __TEXT.__oslogstring: 0xb38
+   __TEXT.__objc_methname: 0x47e
+   __TEXT.__objc_classname: 0x46
+   __TEXT.__objc_methtype: 0x288
+-  __TEXT.__unwind_info: 0x780
+-  __DATA_CONST.__auth_got: 0x608
++  __TEXT.__unwind_info: 0x770
++  __DATA_CONST.__auth_got: 0x5f8
+   __DATA_CONST.__got: 0x2f8
+   __DATA_CONST.__const: 0x9a0
+   __DATA_CONST.__cfstring: 0x2a0
+
+   - /usr/lib/libTelephonyUtilDynamic.dylib
+   - /usr/lib/libc++.1.dylib
+   - /usr/lib/libobjc.A.dylib
+-  Functions: 289
+-  Symbols:   379
+-  CStrings:  248
++  Functions: 288
++  Symbols:   377
++  CStrings:  247
+ 
+Symbols:
+- _TelephonyBasebandWatchdogStartWithStackshot
+- _TelephonyBasebandWatchdogStop
+CStrings:
+- "Watchdog timed out"
+```
