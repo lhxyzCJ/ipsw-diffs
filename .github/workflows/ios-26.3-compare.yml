@@ -43,7 +43,7 @@ jobs:
       - name: Free up disk space
         uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
         with:
-          tool-cache: true
+          preinstalled-runtimes: true
           swap-storage: false
 
       - name: Install ipsw
@@ -78,7 +78,10 @@ jobs:
           git clone --quiet https://github.com/sgan81/apfs-fuse.git "$src"
           git -C "$src" checkout --quiet "$APFS_FUSE_SHA"
           git -C "$src" submodule update --init --recursive --quiet
-          cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release
+          # Ubuntu 26.04 ships CMake 4.x, which rejects the old
+          # cmake_minimum_required(VERSION 3.1) in apfs-fuse; opt back in.
+          cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build "$src/build" --parallel "$(nproc)"
           sudo install -m 0755 "$src/build/apfs-fuse" /usr/local/bin/apfs-fuse
           command -v apfs-fuse
