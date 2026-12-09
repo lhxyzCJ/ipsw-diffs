@@ -1,0 +1,204 @@
+name: iOS 26.3 RC vs beta 3 (iPhone 17)
+
+# 固定对比 iOS 26.3 beta 3 (23D5114d) 与 iOS 26.3 RC (23D125)。
+# 默认机型 iPhone18,3（iPhone 17）；也可选 iPhone18,1（17 Pro）/ iPhone18,2（17 Pro Max）。
+# 在 Actions 页面手动 Run workflow，或：
+#   gh workflow run ios-26.3-compare.yml -f device=iPhone18,3
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: 'Device (iPhone18,3 = iPhone 17)'
+        required: true
+        default: iPhone18,3
+        type: choice
+        options:
+          - iPhone18,3
+          - iPhone18,1
+          - iPhone18,2
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-26.3-compare
+  cancel-in-progress: false
+
+jobs:
+  diff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      DEVICE: ${{ inputs.device }}
+      PREV_BUILD: 23D5114d
+      NEXT_BUILD: 23D125
+      DIFF_DIR: iOS/${{ inputs.device }}/26_3_23D5114d__vs_26_3_23D125
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Free up disk space
+        uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
+        with:
+          tool-cache: true
+          swap-storage: false
+
+      - name: Install ipsw
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          url="$(gh api repos/blacktop/ipsw/releases/latest \
+            --jq '.assets[] | select(.name | test("^ipsw_.*linux_x86_64\\.deb$")) | .browser_download_url')"
+          test -n "$url"
+          curl -fsSL -o /tmp/ipsw.deb "$url"
+          sudo dpkg -i /tmp/ipsw.deb
+          ipsw version
+
+      - name: Cache AppleDB
+        uses: actions/cache@v4
+        with:
+          path: ~/.config/ipsw
+          key: appledb-${{ runner.os }}
+
+      # ipsw 在 Linux 上靠 apfs-fuse 挂载解密后的 APFS 卷，才能 diff 文件系统、
+      # dyld_shared_cache、MachO 和 entitlements；不装的话这些部分会是空的。
+      - name: Install apfs-fuse
+        env:
+          APFS_FUSE_SHA: 66b86bd525e8cb90f9012543be89b1f092b75cf3
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fuse3 libfuse3-dev libbz2-dev libattr1-dev zlib1g-dev cmake g++ git
+          src="$RUNNER_TEMP/apfs-fuse"
+          git clone --quiet https://github.com/sgan81/apfs-fuse.git "$src"
+          git -C "$src" checkout --quiet "$APFS_FUSE_SHA"
+          git -C "$src" submodule update --init --recursive --quiet
+          cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$src/build" --parallel "$(nproc)"
+          sudo install -m 0755 "$src/build/apfs-fuse" /usr/local/bin/apfs-fuse
+          command -v apfs-fuse
+
+      - name: Fetch symbolicator signatures
+        run: git clone --quiet --depth 1 https://github.com/blacktop/symbolicator.git "$RUNNER_TEMP/symbolicator"
+
+      # dyld_shared_cache diff 会占用大量内存，16 GB runner 容易 OOM；
+      # 用 /mnt 上的 swap 兜底（没有 /mnt 就退回 /）。
+      - name: Add swap
+        run: |
+          set -euo pipefail
+          swapdir=/mnt
+          df "$swapdir" >/dev/null 2>&1 || swapdir=/
+          avail_g="$(df -P "$swapdir" | awk 'NR==2 {print int($4/1024/1024)}')"
+          size_g=$(( avail_g - 10 )); [ "$size_g" -gt 28 ] && size_g=28
+          if [ "$size_g" -lt 8 ]; then
+            echo "::warning::Only ${avail_g}G free on ${swapdir}; skipping swap (diff may OOM)"
+            exit 0
+          fi
+          swapfile="$swapdir/swapfile"
+          sudo fallocate -l "${size_g}G" "$swapfile" || sudo dd if=/dev/zero of="$swapfile" bs=1M count=$(( size_g * 1024 ))
+          sudo chmod 600 "$swapfile"
+          sudo mkswap "$swapfile" >/dev/null
+          sudo swapon "$swapfile"
+          echo "Added ${size_g}G swap at ${swapfile}"
+          free -h
+
+      - name: Download IPSWs
+        run: |
+          set -euo pipefail
+          prev_dir="$RUNNER_TEMP/prev"
+          next_dir="$RUNNER_TEMP/next"
+          mkdir -p "$prev_dir" "$next_dir"
+          echo "::group::Download iOS $PREV_BUILD ($DEVICE)"
+          ipsw dl appledb --os iOS --device "$DEVICE" --build "$PREV_BUILD" --output "$prev_dir" --confirm
+          echo "::endgroup::"
+          echo "::group::Download iOS $NEXT_BUILD ($DEVICE)"
+          ipsw dl appledb --os iOS --device "$DEVICE" --build "$NEXT_BUILD" --output "$next_dir" --confirm
+          echo "::endgroup::"
+          ls -lh "$prev_dir" "$next_dir"
+
+      - name: Diff IPSWs
+        run: |
+          set -euo pipefail
+          prev_dir="$RUNNER_TEMP/prev"
+          next_dir="$RUNNER_TEMP/next"
+          rm -rf "$DIFF_DIR"
+          mkdir -p "$(dirname "$DIFF_DIR")"
+
+          # 部分 section 失败时 ipsw 仍会写出 README，但退出码非 0；保留结果并告警。
+          set +e
+          ipsw diff --output "$(dirname "$DIFF_DIR")" \
+            --markdown \
+            --fw \
+            --launchd \
+            --feat \
+            --strs \
+            --ent \
+            --files \
+            --starts \
+            --signatures "$RUNNER_TEMP/symbolicator/kernel" \
+            --block-list "__TEXT.__info_plist" \
+            --block-list "__AUTH_CONST.__auth_ptr" \
+            "$prev_dir"/*.ipsw \
+            "$next_dir"/*.ipsw
+          rc=$?
+          set -e
+          if [ ! -f "$DIFF_DIR/README.md" ]; then
+            echo "ipsw diff failed (exit $rc) and produced no README" >&2
+            exit "$rc"
+          fi
+          if [ "$rc" -ne 0 ]; then
+            echo "::warning::ipsw diff exited $rc; partial report was still written"
+          fi
+
+      - name: Generate summary
+        run: |
+          set -euo pipefail
+          {
+            echo "# iOS 26.3 RC vs beta 3 — ${DEVICE}"
+            echo
+            echo "Builds: \`${PREV_BUILD}\` (beta 3) → \`${NEXT_BUILD}\` (RC)"
+            echo
+            echo "Full report: [README.md](README.md)"
+            echo
+            echo "## Change counts"
+            echo
+            awk '
+              /^## / { section=substr($0,4); next }
+              /^#{3,4} / && /\([0-9]+\)/ {
+                h=$0; sub(/^#+ /,"",h)
+                printf "- **%s**: %s\n", section, h
+              }
+            ' "$DIFF_DIR/README.md"
+          } > "$DIFF_DIR/SUMMARY.md"
+          cat "$DIFF_DIR/SUMMARY.md"
+
+      - name: Upload diff artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-26.3-rc-vs-beta3-${{ inputs.device }}
+          path: ${{ env.DIFF_DIR }}
+          retention-days: 30
+
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$DIFF_DIR"
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "diff(iOS): 26.3 beta 3 (${PREV_BUILD}) vs 26.3 RC (${NEXT_BUILD}) on ${DEVICE}"
+          for attempt in 1 2 3; do
+            if git push; then
+              break
+            fi
+            echo "push failed (attempt $attempt); rebasing"
+            git pull --rebase --autostash
+          done
