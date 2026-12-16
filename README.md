@@ -7,6 +7,7 @@
 ## DIFFS
 
 <p><strong>Quick Nav:</strong>
+<a href="#ios-27-4-beta">iOS 27.4 beta</a> ·
 <a href="#ios-27-3">iOS 27.3</a> ·
 <a href="#ios-27-3-beta">iOS 27.3 beta</a> ·
 <a href="#ios-26-6">iOS 26.6</a> ·
@@ -56,6 +57,17 @@
 <a href="#macos-15-4">macOS 15.4</a> ·
 <a href="#macos-15-0-beta">macOS 15.0 beta</a>
 </p>
+
+<a id="ios-27-4-beta"></a>
+
+### iOS 27.4 beta
+
+<details open>
+  <summary>View diffs</summary>
+
+- [27.3 (24C69) .vs 27.4 beta (24D5036h) **iPhone 17**](iOS/iPhone18,3/27_3_24C69_vs_27_4_24D5036h/README.md)
+
+</details>
 
 <a id="ios-27-3"></a>
 
