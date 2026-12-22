@@ -77,6 +77,7 @@
   <summary>View diffs</summary>
 
 - [27.3 RC (24C65) .vs 27.3 (24C69) **iPhone 17**](iOS/iPhone18,3/27_3_24C65_vs_27_3_24C69/README.md)
+- [27.3 (24C69) .vs 27.3.1 (24C101) **iPhone 17**](iOS/iPhone18,3/27_3_24C69_vs_27_3_1_24C101/README.md)
 
 </details>
 
