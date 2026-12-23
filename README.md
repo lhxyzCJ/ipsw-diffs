@@ -66,6 +66,7 @@
   <summary>View diffs</summary>
 
 - [27.3 (24C69) .vs 27.4 beta (24D5036h) **iPhone 17**](iOS/iPhone18,3/27_3_24C69_vs_27_4_24D5036h/README.md)
+- [27.4 beta 1 (24D5036h) .vs 27.4 beta 1 v2 (24D5036l) **iPhone 17**](iOS/iPhone18,3/27_4_24D5036h_vs_27_4_24D5036l/README.md)
 
 </details>
 
